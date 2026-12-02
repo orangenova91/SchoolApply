@@ -892,10 +892,10 @@ export function AssignmentPanel({
       <div className="sticky bottom-0 z-10 rounded-2xl border border-zinc-200 bg-white/95 px-5 py-3 shadow-sm backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
-            href={`/surveys/${surveyId}/results`}
+            href={`/surveys/${surveyId}/assign-settings`}
             className="rounded-lg border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
           >
-            ← 이전: 응답 확인
+            ← 이전: 반편성 설정
           </Link>
           <div className="flex flex-wrap items-center gap-2">
             {dirty ? (

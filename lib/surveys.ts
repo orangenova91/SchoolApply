@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { Collection, Document, Filter } from "mongodb";
 import type { SurveyArrangement } from "@/lib/arrangement";
 import type { SurveyAssignment } from "@/lib/assignment";
+import type { AssignmentSetup } from "@/lib/assignment-setup";
 import { getDb } from "@/lib/mongodb";
 import type { PublishedSurvey } from "@/lib/published-survey";
 import { deleteRespondentsBySurvey } from "@/lib/respondents";
@@ -20,9 +21,18 @@ export type SurveyDocument = Survey & {
   distribution?: SurveyDistribution;
   published?: PublishedSurvey;
   assignment?: SurveyAssignment;
+  assignmentSetup?: AssignmentSetup;
 };
 
-const SURVEY_PROJECTION = { _id: 0, arrangement: 0, form: 0, distribution: 0, published: 0, assignment: 0 } as const;
+const SURVEY_PROJECTION = {
+  _id: 0,
+  arrangement: 0,
+  form: 0,
+  distribution: 0,
+  published: 0,
+  assignment: 0,
+  assignmentSetup: 0,
+} as const;
 
 declare global {
   var _surveyIndexesPromise: Promise<unknown> | undefined;
@@ -148,7 +158,7 @@ export async function getSurveyByToken(token: string) {
   await closeExpiredSurveys(collection, { "distribution.token": token });
   return collection.findOne(
     { "distribution.token": token },
-    { projection: { _id: 0, arrangement: 0, form: 0, assignment: 0 } },
+    { projection: { _id: 0, arrangement: 0, form: 0, assignment: 0, assignmentSetup: 0 } },
   );
 }
 
@@ -205,6 +215,19 @@ export async function getSurveyAssignment(ownerId: string, id: string): Promise<
 export async function saveSurveyAssignment(ownerId: string, id: string, assignment: SurveyAssignment): Promise<boolean> {
   const collection = await surveysCollection();
   const result = await collection.updateOne({ ownerId, id, status: "closed" }, { $set: { assignment } });
+  return result.matchedCount > 0;
+}
+
+export async function getSurveyAssignmentSetup(ownerId: string, id: string): Promise<AssignmentSetup | null> {
+  const collection = await surveysCollection();
+  const document = await collection.findOne({ ownerId, id }, { projection: { _id: 0, assignmentSetup: 1 } });
+  return document?.assignmentSetup ?? null;
+}
+
+/** 반편성 설정도 반 편성처럼 마감한 조사(확정 전)에서만 바꾼다. */
+export async function saveSurveyAssignmentSetup(ownerId: string, id: string, setup: AssignmentSetup): Promise<boolean> {
+  const collection = await surveysCollection();
+  const result = await collection.updateOne({ ownerId, id, status: "closed" }, { $set: { assignmentSetup: setup } });
   return result.matchedCount > 0;
 }
 

@@ -266,10 +266,10 @@ export function ResultsView({
             </Link>
             {status === "closed" || status === "assigned" ? (
               <Link
-                href={`/surveys/${surveyId}/assign`}
+                href={`/surveys/${surveyId}/assign-settings`}
                 className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-medium text-white hover:bg-violet-800"
               >
-                다음: 반 편성 →
+                다음: 반편성 설정 →
               </Link>
             ) : null}
           </div>
