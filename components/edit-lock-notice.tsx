@@ -6,10 +6,10 @@ export function EditLockNotice({ surveyId, imported = false }: { surveyId: strin
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-800">
         <p>timetable_form 엑셀에서 가져온 조사입니다. 편성과 설문지는 엑셀 내용으로 정해져 있어 수정할 수 없습니다.</p>
         <Link
-          href={`/surveys/${surveyId}/assign`}
+          href={`/surveys/${surveyId}/assign-settings`}
           className="shrink-0 rounded-lg border border-violet-300 bg-white px-3 py-1.5 font-medium text-violet-800 hover:bg-violet-100"
         >
-          반 편성으로 이동
+          반편성 설정으로 이동
         </Link>
       </div>
     );

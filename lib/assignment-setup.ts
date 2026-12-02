@@ -1,6 +1,17 @@
-import { termSubjects, type AssignmentStudent, type TermSubject } from "@/lib/assignment";
+import type { AssignmentStudent } from "@/lib/assignment-data";
 import type { PublishedQuestion, PublishedSurvey } from "@/lib/published-survey";
 import { classKey } from "@/lib/roster";
+
+/** 문항의 과목 하나와 신청 인원 */
+export type QuestionSubject = {
+  id: string;
+  subject: string;
+  track: string;
+  groupId: number;
+  demand: number;
+  /** 제출한 학생 전원이 고른 과목. 학급 단위로 수업하므로 처음에는 반편성에서 뺀다. */
+  common: boolean;
+};
 
 /** 문항(설문) 하나의 반편성 설정 */
 export type SetupQuestion = {
@@ -25,7 +36,7 @@ export const SETUP_LIMITS = {
   sectionsPerSubject: 30,
 };
 
-export type SetupSubject = TermSubject & { share: number };
+export type SetupSubject = QuestionSubject & { share: number };
 
 /** 문항의 과목별 신청 인원. share는 제출 학생 중 고른 비율(0~1) */
 export function questionSubjects(
@@ -33,10 +44,18 @@ export function questionSubjects(
   students: AssignmentStudent[],
   groupId: number,
 ): SetupSubject[] {
-  return termSubjects(published, students, [groupId]).map((subject) => ({
-    ...subject,
-    share: students.length ? subject.demand / students.length : 0,
-  }));
+  const question = published.questions.find((item) => item.groupId === groupId);
+  if (!question) return [];
+  return question.subjects.map((subject) => {
+    const demand = students.filter((student) => student.picks[groupId]?.includes(subject.id)).length;
+    return {
+      ...subject,
+      groupId,
+      demand,
+      common: students.length > 0 && demand === students.length,
+      share: students.length ? demand / students.length : 0,
+    };
+  });
 }
 
 /** 응답한 학생 학번으로 학급 수를 센다. */
@@ -69,7 +88,7 @@ export function defaultBlockCount(
  * 총 분반 수(total)를 신청 인원에 비례해 나눈다 (최대 나머지 방식).
  * 신청이 있는 과목은 총 분반 수가 허락하면 최소 1반을 연다.
  */
-export function allocateSections(subjects: Pick<TermSubject, "id" | "demand">[], total: number) {
+export function allocateSections(subjects: Pick<QuestionSubject, "id" | "demand">[], total: number) {
   const counts: Record<string, number> = {};
   for (const subject of subjects) counts[subject.id] = 0;
   const demanded = subjects.filter((subject) => subject.demand > 0);

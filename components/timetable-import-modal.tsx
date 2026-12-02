@@ -156,7 +156,7 @@ export function TimetableImportModal({
       }
       onCreated(result.survey);
       if (result.excluded === 0) {
-        router.push(`/surveys/${result.survey.id}/assign`);
+        router.push(`/surveys/${result.survey.id}/assign-settings`);
         return;
       }
       setCreated(result);
@@ -406,10 +406,10 @@ export function TimetableImportModal({
               </button>
               <button
                 type="button"
-                onClick={() => router.push(`/surveys/${created.survey.id}/assign`)}
+                onClick={() => router.push(`/surveys/${created.survey.id}/assign-settings`)}
                 className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-medium text-white hover:bg-violet-800"
               >
-                반 편성으로
+                반편성 설정으로
               </button>
             </>
           ) : (
@@ -421,7 +421,7 @@ export function TimetableImportModal({
                 disabled={!preview || busy !== null || availableRounds.length === 0}
                 className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-medium text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {busy === "create" ? "만드는 중…" : "마감 조사 만들고 반 편성으로"}
+                {busy === "create" ? "만드는 중…" : "마감 조사 만들고 반편성 설정으로"}
               </button>
             </>
           )}

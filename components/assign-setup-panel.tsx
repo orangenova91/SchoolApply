@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { TrackBadge } from "@/components/subject-shared";
-import type { AssignmentStudent } from "@/lib/assignment";
+import type { AssignmentStudent } from "@/lib/assignment-data";
 import {
   SETUP_LIMITS,
   defaultBlockCount,

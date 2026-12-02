@@ -1,7 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Collection, Document, Filter } from "mongodb";
 import type { SurveyArrangement } from "@/lib/arrangement";
-import type { SurveyAssignment } from "@/lib/assignment";
 import type { AssignmentSetup } from "@/lib/assignment-setup";
 import { getDb } from "@/lib/mongodb";
 import type { PublishedSurvey } from "@/lib/published-survey";
@@ -20,7 +19,6 @@ export type SurveyDocument = Survey & {
   form?: SurveyForm;
   distribution?: SurveyDistribution;
   published?: PublishedSurvey;
-  assignment?: SurveyAssignment;
   assignmentSetup?: AssignmentSetup;
 };
 
@@ -30,6 +28,7 @@ const SURVEY_PROJECTION = {
   form: 0,
   distribution: 0,
   published: 0,
+  // 예전 반 편성 결과(학번 목록 포함)가 DB에 남아 있을 수 있어, 지우기 전까지 조회에서 뺀다.
   assignment: 0,
   assignmentSetup: 0,
 } as const;
@@ -205,44 +204,16 @@ export async function saveSurveyForm(ownerId: string, id: string, form: SurveyFo
   return result.matchedCount > 0;
 }
 
-export async function getSurveyAssignment(ownerId: string, id: string): Promise<SurveyAssignment | null> {
-  const collection = await surveysCollection();
-  const document = await collection.findOne({ ownerId, id }, { projection: { _id: 0, assignment: 1 } });
-  return document?.assignment ?? null;
-}
-
-/** 반 편성은 마감한 조사에서만 바꾼다. 확정(배정 완료)한 뒤에는 확정을 풀어야 고칠 수 있다. */
-export async function saveSurveyAssignment(ownerId: string, id: string, assignment: SurveyAssignment): Promise<boolean> {
-  const collection = await surveysCollection();
-  const result = await collection.updateOne({ ownerId, id, status: "closed" }, { $set: { assignment } });
-  return result.matchedCount > 0;
-}
-
 export async function getSurveyAssignmentSetup(ownerId: string, id: string): Promise<AssignmentSetup | null> {
   const collection = await surveysCollection();
   const document = await collection.findOne({ ownerId, id }, { projection: { _id: 0, assignmentSetup: 1 } });
   return document?.assignmentSetup ?? null;
 }
 
-/** 반편성 설정도 반 편성처럼 마감한 조사(확정 전)에서만 바꾼다. */
+/** 반편성 설정은 마감한 조사(배정 완료 전)에서만 바꾼다. */
 export async function saveSurveyAssignmentSetup(ownerId: string, id: string, setup: AssignmentSetup): Promise<boolean> {
   const collection = await surveysCollection();
   const result = await collection.updateOne({ ownerId, id, status: "closed" }, { $set: { assignmentSetup: setup } });
-  return result.matchedCount > 0;
-}
-
-/** 확정하면 배정 완료 상태가 되어 응답 수정과 반 편성 변경이 잠긴다. */
-export async function setAssignmentConfirmed(ownerId: string, id: string, confirmed: boolean): Promise<boolean> {
-  const collection = await surveysCollection();
-  const result = confirmed
-    ? await collection.updateOne(
-        { ownerId, id, status: "closed", assignment: { $exists: true } },
-        { $set: { status: "assigned", "assignment.confirmedAt": new Date().toISOString() } },
-      )
-    : await collection.updateOne(
-        { ownerId, id, status: "assigned" },
-        { $set: { status: "closed" }, $unset: { "assignment.confirmedAt": "" } },
-      );
   return result.matchedCount > 0;
 }
 
