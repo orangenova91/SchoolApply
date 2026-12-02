@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { loadSurveyResults } from "@/lib/results";
 import { getSurvey, getSurveyFlow } from "@/lib/surveys";
 
@@ -15,4 +16,20 @@ export async function loadAssignmentContext(ownerId: string, surveyId: string) {
     .filter((student) => student.state === "submitted")
     .map(({ studentNo, name, picks }) => ({ studentNo, name, picks }));
   return { survey, published, results, students };
+}
+
+/** 제출 응답 지문. 학번 순으로 문항별 고른 과목을 이어 붙여 해시한다. */
+export function responsesKey(students: AssignmentStudent[]) {
+  const text = [...students]
+    .sort((left, right) => left.studentNo.localeCompare(right.studentNo))
+    .map((student) => {
+      const picks = Object.keys(student.picks)
+        .map(Number)
+        .sort((a, b) => a - b)
+        .map((groupId) => `${groupId}:${[...student.picks[groupId]].sort().join(",")}`)
+        .join("|");
+      return `${student.studentNo}=${picks}`;
+    })
+    .join(";");
+  return createHash("sha256").update(text).digest("hex");
 }

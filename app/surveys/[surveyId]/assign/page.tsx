@@ -1,7 +1,9 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { ClassAssignmentPanel } from "@/components/class-assignment-panel";
+import { loadAssignmentContext, responsesKey } from "@/lib/assignment-data";
+import { parseSetup } from "@/lib/assignment-setup";
 import { getServerSession } from "@/lib/session";
-import { getSurvey, getSurveyFlow } from "@/lib/surveys";
+import { getSurveyAssignmentSetup, getSurveyClassAssignment } from "@/lib/surveys";
 
 export default async function SurveyAssignPage({
   params,
@@ -12,29 +14,44 @@ export default async function SurveyAssignPage({
   if (!session) redirect("/login");
 
   const { surveyId } = await params;
-  const survey = await getSurvey(session.accountId, surveyId);
-  if (!survey) notFound();
+  const [data, savedSetup, classAssignment] = await Promise.all([
+    loadAssignmentContext(session.accountId, surveyId),
+    getSurveyAssignmentSetup(session.accountId, surveyId),
+    getSurveyClassAssignment(session.accountId, surveyId),
+  ]);
+  if (!data) notFound();
+  if (!data.published) redirect(`/surveys/${surveyId}/distribute`);
+  const { survey, published, students } = data;
 
-  const { published } = await getSurveyFlow(session.accountId, surveyId);
-  if (!published) redirect(`/surveys/${surveyId}/distribute`);
+  const parsedSetup = savedSetup ? parseSetup(savedSetup, published) : null;
+  const setup = parsedSetup?.ok ? { ...parsedSetup.value, updatedAt: savedSetup?.updatedAt } : null;
+  const setupError = parsedSetup && !parsedSetup.ok ? parsedSetup.error : null;
+  const stale = classAssignment
+    ? {
+        setup: classAssignment.setup.updatedAt !== savedSetup?.updatedAt,
+        responses: classAssignment.responsesKey !== responsesKey(students),
+      }
+    : { setup: false, responses: false };
 
   return (
     <div className="flex flex-1 flex-col items-center bg-zinc-50 px-4 py-8">
       <main className="flex w-full max-w-6xl flex-col gap-6">
         <header className="text-center">
           <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">반 편성</h1>
+          <p className="mt-2 text-sm text-zinc-600">
+            반편성 설정대로 반을 블록에 나누어 두고, 시간이 겹치지 않도록 학생을 배정합니다.
+          </p>
         </header>
-
-        <div className="sticky bottom-0 z-10 rounded-2xl border border-zinc-200 bg-white/95 px-5 py-3 shadow-sm backdrop-blur">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Link
-              href={`/surveys/${surveyId}/assign-settings`}
-              className="rounded-lg border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
-            >
-              ← 이전: 반편성 설정
-            </Link>
-          </div>
-        </div>
+        <ClassAssignmentPanel
+          surveyId={survey.id}
+          status={survey.status}
+          published={published}
+          students={students}
+          setup={setup}
+          setupError={setupError}
+          initialAssignment={classAssignment}
+          stale={stale}
+        />
       </main>
     </div>
   );

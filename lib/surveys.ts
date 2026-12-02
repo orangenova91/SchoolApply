@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { Collection, Document, Filter } from "mongodb";
 import type { SurveyArrangement } from "@/lib/arrangement";
 import type { AssignmentSetup } from "@/lib/assignment-setup";
+import type { ClassAssignment } from "@/lib/class-assignment";
 import { getDb } from "@/lib/mongodb";
 import type { PublishedSurvey } from "@/lib/published-survey";
 import { deleteRespondentsBySurvey } from "@/lib/respondents";
@@ -20,6 +21,7 @@ export type SurveyDocument = Survey & {
   distribution?: SurveyDistribution;
   published?: PublishedSurvey;
   assignmentSetup?: AssignmentSetup;
+  classAssignment?: ClassAssignment;
 };
 
 const SURVEY_PROJECTION = {
@@ -31,6 +33,7 @@ const SURVEY_PROJECTION = {
   // 예전 반 편성 결과(학번 목록 포함)가 DB에 남아 있을 수 있어, 지우기 전까지 조회에서 뺀다.
   assignment: 0,
   assignmentSetup: 0,
+  classAssignment: 0,
 } as const;
 
 declare global {
@@ -157,7 +160,7 @@ export async function getSurveyByToken(token: string) {
   await closeExpiredSurveys(collection, { "distribution.token": token });
   return collection.findOne(
     { "distribution.token": token },
-    { projection: { _id: 0, arrangement: 0, form: 0, assignment: 0, assignmentSetup: 0 } },
+    { projection: { _id: 0, arrangement: 0, form: 0, assignment: 0, assignmentSetup: 0, classAssignment: 0 } },
   );
 }
 
@@ -214,6 +217,23 @@ export async function getSurveyAssignmentSetup(ownerId: string, id: string): Pro
 export async function saveSurveyAssignmentSetup(ownerId: string, id: string, setup: AssignmentSetup): Promise<boolean> {
   const collection = await surveysCollection();
   const result = await collection.updateOne({ ownerId, id, status: "closed" }, { $set: { assignmentSetup: setup } });
+  return result.matchedCount > 0;
+}
+
+export async function getSurveyClassAssignment(ownerId: string, id: string): Promise<ClassAssignment | null> {
+  const collection = await surveysCollection();
+  const document = await collection.findOne({ ownerId, id }, { projection: { _id: 0, classAssignment: 1 } });
+  return document?.classAssignment ?? null;
+}
+
+/** 반 편성 결과는 마감한 조사(배정 완료 전)에서만 바꾼다. */
+export async function saveSurveyClassAssignment(
+  ownerId: string,
+  id: string,
+  classAssignment: ClassAssignment,
+): Promise<boolean> {
+  const collection = await surveysCollection();
+  const result = await collection.updateOne({ ownerId, id, status: "closed" }, { $set: { classAssignment } });
   return result.matchedCount > 0;
 }
 
