@@ -10,8 +10,15 @@ import {
 } from "@/lib/class-assignment";
 import type { PublishedQuestion, PublishedSurvey } from "@/lib/published-survey";
 
-const PLACEMENT_SECONDS = 15;
-const BALANCE_SECONDS = 10;
+/**
+ * 편성 계산에 쓸 전체 시간(초). API의 maxDuration(120초) 안에서 저장할 여유를 남긴다.
+ * 1단계(미배정 최소화)가 시간 제한에 걸리면 더 좋은 답이 있어도 놓치고,
+ * 계산이 결정적이라 다시 편성해도 같은 결과가 나오므로 가능한 한 길게 준다.
+ */
+const TOTAL_SECONDS = 100;
+const PLACEMENT_SHARE = 0.8;
+const MIN_PLACEMENT_SECONDS = 10;
+const MIN_BALANCE_SECONDS = 3;
 
 let highsPromise: ReturnType<typeof highsLoader> | undefined;
 
@@ -86,6 +93,7 @@ async function solveQuestion(
   classCount: number,
   published: PublishedSurvey,
   students: AssignmentStudent[],
+  seconds: number,
 ): Promise<QuestionResult> {
   const subjects = questionSubjects(published, students, question.groupId).filter(
     (subject) => !value.excludedSubjectIds.includes(subject.id) && (value.sectionCounts[subject.id] ?? 0) > 0,
@@ -175,7 +183,7 @@ async function solveQuestion(
   if (balanceTerms.length === 0) balanceTerms.push([0, n(0, 0)]);
 
   const highs = await loadHighs();
-  const run = (objective: Term[], extra: string[], seconds: number) => {
+  const run = (objective: Term[], extra: string[], seconds: number, gap: number) => {
     const lp = [
       "Minimize",
       ` obj: ${linear(objective)}`,
@@ -189,7 +197,7 @@ async function solveQuestion(
       ),
       "End",
     ].join("\n");
-    const solution = highs.solve(lp, { time_limit: seconds, mip_rel_gap: 0.01, output_flag: false });
+    const solution = highs.solve(lp, { time_limit: seconds, mip_rel_gap: gap, output_flag: false });
     const objectiveValue = (solution as { ObjectiveValue?: number }).ObjectiveValue;
     // 시간 제한에 걸리면 해를 못 찾았어도 값이 채워져 오므로 목적값이 유한한지까지 본다.
     const found =
@@ -203,7 +211,9 @@ async function solveQuestion(
   };
 
   // 1단계: 반을 어느 블록에 둘지 정하면서 미배정을 가장 적게 만든다.
-  const first = run(unplacedTerms, [], PLACEMENT_SECONDS);
+  // 미배정 수는 정수라 상대 간격을 두면 미배정이 많을 때 몇 건 덜 줄인 답에서 멈출 수 있으므로 끝까지 찾는다.
+  const startedAt = Date.now();
+  const first = run(unplacedTerms, [], Math.max(MIN_PLACEMENT_SECONDS, seconds * PLACEMENT_SHARE), 0);
   if (!first) {
     throw new Error(`${question.title}: 시간 안에 편성을 찾지 못했습니다. 반 수나 블록 수를 조정해 보세요.`);
   }
@@ -215,7 +225,8 @@ async function solveQuestion(
   if (unplacedNames.length > 0) {
     fixed.push(`${linear(unplacedNames.map(([, name]): Term => [1, name]))} <= ${unplacedCount}`);
   }
-  const second = run(balanceTerms, fixed, BALANCE_SECONDS);
+  const balanceSeconds = Math.max(MIN_BALANCE_SECONDS, seconds - (Date.now() - startedAt) / 1000);
+  const second = run(balanceTerms, fixed, balanceSeconds, 0.01);
   const read = (second ?? first).read;
   const timeLimited = !first.optimal || !second?.optimal;
 
@@ -253,10 +264,15 @@ export async function solveClassAssignment(
   students: AssignmentStudent[],
 ) {
   const results: QuestionResult[] = [];
-  for (const question of published.questions) {
+  const deadline = Date.now() + TOTAL_SECONDS * 1000;
+  const targets = published.questions.flatMap((question) => {
     const value = setup.questions.find((item) => item.groupId === question.groupId);
-    if (!value) continue;
-    results.push(await solveQuestion(question, value, setup.classCount, published, students));
+    return value ? [{ question, value }] : [];
+  });
+  for (const [index, { question, value }] of targets.entries()) {
+    // 남은 시간을 남은 문항 수로 나눈다. 앞 문항이 일찍 끝나면 뒤 문항이 그만큼 더 쓴다.
+    const seconds = Math.max(0, deadline - Date.now()) / 1000 / (targets.length - index);
+    results.push(await solveQuestion(question, value, setup.classCount, published, students, seconds));
   }
   const subjectName = new Map(
     published.questions.flatMap((question) => question.subjects.map((subject) => [subject.id, subject.subject])),

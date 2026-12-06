@@ -59,6 +59,17 @@ function QuestionResult({
   const sizes = sections.map((section) => section.studentNos.length);
   const warned = sizes.filter((size) => size > SECTION_SIZE_WARNING.max || size < SECTION_SIZE_WARNING.min).length;
   const excluded = question.subjects.filter((subject) => value.excludedSubjectIds.includes(subject.id));
+  const hasConflict = unplaced.some((pick) => pick.reason === "conflict");
+
+  /** 시간 겹침: 이 교과 반이 있는 블록마다 학생이 이미 듣는 다른 교과 */
+  function conflictSubjects(studentNo: string, subjectId: string) {
+    const blocksOfSubject = new Set(sections.filter((s) => s.subjectId === subjectId).map((s) => s.block));
+    const names = sections
+      .filter((s) => blocksOfSubject.has(s.block) && s.studentNos.includes(studentNo))
+      .sort((left, right) => left.block - right.block)
+      .map((s) => `${blockLabel(offset + s.block)} ${subjectName.get(s.subjectId) ?? s.subjectId}`);
+    return names;
+  }
 
   return (
     <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
@@ -125,6 +136,12 @@ function QuestionResult({
       {unplaced.length > 0 ? (
         <div className="mt-4">
           <h3 className="text-sm font-semibold text-zinc-900">미배정 {unplaced.length}건</h3>
+          {hasConflict ? (
+            <p className="mt-1 text-xs text-zinc-500">
+              시간 겹침은 지금 반 수·블록 수로는 피할 수 없는 경우입니다. 설정을 바꾸지 않으면 다시 편성해도 같은
+              결과가 나옵니다. 겹친 교과 중 반이 1개뿐인 교과의 반을 늘리거나 블록 수를 늘려 보세요.
+            </p>
+          ) : null}
           <div className="mt-2 overflow-x-auto rounded-lg border border-zinc-200">
             <table className="w-full text-left text-sm">
               <thead className="bg-zinc-50 text-xs text-zinc-500">
@@ -141,7 +158,14 @@ function QuestionResult({
                     <td className="px-3 py-1.5 tabular-nums text-zinc-700">{pick.studentNo}</td>
                     <td className="px-3 py-1.5 text-zinc-900">{studentName.get(pick.studentNo) ?? ""}</td>
                     <td className="px-3 py-1.5 text-zinc-700">{subjectName.get(pick.subjectId) ?? pick.subjectId}</td>
-                    <td className="px-3 py-1.5 text-amber-700">{UNPLACED_LABEL[pick.reason]}</td>
+                    <td className="px-3 py-1.5 text-amber-700">
+                      {UNPLACED_LABEL[pick.reason]}
+                      {pick.reason === "conflict" ? (
+                        <span className="ml-1 text-xs text-zinc-500">
+                          ({conflictSubjects(pick.studentNo, pick.subjectId).join(", ") || "자리 없음"})
+                        </span>
+                      ) : null}
+                    </td>
                   </tr>
                 ))}
               </tbody>
