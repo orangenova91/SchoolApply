@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { ClassAssignmentAdjustModal } from "@/components/class-assignment-adjust-modal";
 import type { AssignmentStudent } from "@/lib/assignment-data";
 import type { AssignmentSetup } from "@/lib/assignment-setup";
 import {
@@ -19,6 +20,8 @@ import type { SurveyStatus } from "@/lib/survey-types";
 
 const PRIMARY_BUTTON =
   "rounded-lg bg-violet-700 px-4 py-2 text-sm font-medium text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50";
+const SECONDARY_BUTTON =
+  "rounded-lg border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50";
 
 function formatTime(iso: string) {
   return new Date(iso).toLocaleString("ko-KR", {
@@ -240,6 +243,7 @@ export function ClassAssignmentPanel({
   const [assignment, setAssignment] = useState(initialAssignment);
   const [staleState, setStaleState] = useState(stale);
   const [busy, setBusy] = useState(false);
+  const [adjustOpen, setAdjustOpen] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   const checks = useMemo(() => (setup ? precheck(setup, published, students) : []), [setup, published, students]);
@@ -262,6 +266,7 @@ export function ClassAssignmentPanel({
         ? "설문을 마감한 뒤에 반을 편성할 수 있습니다."
         : null;
   const canSolve = status === "closed" && setup !== null && errors.length === 0 && students.length > 0 && !busy;
+  const canAdjust = status === "closed" && assignment !== null && !busy;
 
   async function solve() {
     if (assignment && !window.confirm("지금 반 편성을 지우고 새로 편성할까요?")) return;
@@ -304,9 +309,14 @@ export function ClassAssignmentPanel({
               선택 개수가 맞지 않거나 응답하지 않은 학생은 편성에서 빠집니다. 응답 확인 단계에서 먼저 정리해 주세요.
             </p>
           </div>
-          <button type="button" className={PRIMARY_BUTTON} disabled={!canSolve} onClick={() => void solve()}>
-            {busy ? "편성 중… (최대 1~2분)" : assignment ? "다시 편성" : "자동 편성 실행"}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={SECONDARY_BUTTON} disabled={!canAdjust} onClick={() => setAdjustOpen(true)}>
+              미세조정
+            </button>
+            <button type="button" className={PRIMARY_BUTTON} disabled={!canSolve} onClick={() => void solve()}>
+              {busy ? "편성 중… (최대 1~2분)" : assignment ? "다시 편성" : "자동 편성 실행"}
+            </button>
+          </div>
         </div>
 
         {!setup ? (
@@ -391,6 +401,28 @@ export function ClassAssignmentPanel({
           </Link>
         </div>
       </div>
+
+      {adjustOpen && assignment ? (
+        <ClassAssignmentAdjustModal
+          surveyId={surveyId}
+          published={published}
+          students={students}
+          assignment={assignment}
+          onClose={() => setAdjustOpen(false)}
+          onSaved={(next) => {
+            setAssignment(next);
+            setMessage({
+              tone: "ok",
+              text:
+                next.unplaced.length > 0
+                  ? `미세조정을 저장했습니다. 미배정 ${next.unplaced.length}건이 있습니다.`
+                  : "미세조정을 저장했습니다.",
+            });
+            setAdjustOpen(false);
+            router.refresh();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -2,8 +2,16 @@ import { createHash } from "node:crypto";
 import { loadSurveyResults } from "@/lib/results";
 import { getSurvey, getSurveyFlow } from "@/lib/surveys";
 
-/** 반편성에 쓰는 학생. picks는 문항(groupId)별로 고른 과목 id */
-export type AssignmentStudent = { studentNo: string; name: string; picks: Record<number, string[]> };
+/**
+ * 반편성에 쓰는 학생. picks는 문항(groupId)별로 고른 과목 id.
+ * revision은 응답 저장 번호로, 반편성 화면에서 응답을 고칠 때 그사이 바뀌었는지 확인하는 데 쓴다.
+ */
+export type AssignmentStudent = {
+  studentNo: string;
+  name: string;
+  picks: Record<number, string[]>;
+  revision: number | null;
+};
 
 /** 반편성에 쓰는 자료. 집계에 들어가는(제출한) 응답만 쓴다. */
 export async function loadAssignmentContext(ownerId: string, surveyId: string) {
@@ -14,7 +22,7 @@ export async function loadAssignmentContext(ownerId: string, surveyId: string) {
   const results = await loadSurveyResults(surveyId, published);
   const students: AssignmentStudent[] = results.students
     .filter((student) => student.state === "submitted")
-    .map(({ studentNo, name, picks }) => ({ studentNo, name, picks }));
+    .map(({ studentNo, name, picks, revision }) => ({ studentNo, name, picks, revision }));
   return { survey, published, results, students };
 }
 
